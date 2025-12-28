@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Infinity Hoops</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #222;
+            font-family: 'Arial', sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        /* --- UI OVERLAYS --- */
+        .screen-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 15, 15, 0.95);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            text-align: center;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 5%;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-sizing: border-box;
+            pointer-events: none;
+            color: white;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            font-weight: bold;
+            font-size: 24px;
+            z-index: 10;
+        }
+
+        /* Home Screen Styles */
+        h1 { font-size: 40px; margin: 0 0 10px 0; letter-spacing: 2px; text-transform: uppercase; color: #ff9e22; }
+        .subtitle { color: #888; margin-bottom: 40px; font-size: 14px; }
+        
+        .mode-card {
+            background: #333;
+            border: 2px solid #555;
+            padding: 20px;
+            width: 280px;
+            margin: 10px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+        }
+        .mode-card:hover { transform: scale(1.05); background: #444; border-color: #ff9e22; }
+        .mode-title { font-size: 22px; font-weight: bold; color: #fff; margin-bottom: 5px; }
+        .mode-desc { font-size: 13px; color: #bbb; margin-bottom: 10px; }
+        .mode-best { font-size: 14px; color: #0f0; font-family: monospace; }
+
+        /* Game Over Screen */
+        #game-over-screen { display: none; z-index: 110; }
+        .go-score { font-size: 60px; color: #ff9e22; margin: 20px 0; font-weight: 900; }
+        .btn {
+            background: #ff9e22; color: #000; border: none;
+            padding: 15px 40px; font-size: 18px; font-weight: bold;
+            border-radius: 30px; cursor: pointer; margin-top: 20px;
+        }
+        .btn-sec { background: transparent; border: 2px solid #555; color: #ccc; margin-top: 10px; }
+
+        /* Settings Button */
+        #settings-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background: rgba(0,0,0,0.6);
+            border-radius: 50%;
+            color: white;
+            font-size: 24px;
+            line-height: 40px;
+            text-align: center;
+            cursor: pointer;
+            z-index: 50;
+            border: 2px solid #555;
+            pointer-events: auto;
+            display: none; /* Hidden on Home */
+        }
+        #settings-btn:hover { background: rgba(50,50,50,0.8); }
+
+        /* Settings Modal */
+        #settings-modal {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 300px;
+            background: rgba(20, 20, 20, 0.98);
+            border: 2px solid #fff;
+            border-radius: 10px;
+            padding: 20px;
+            color: white;
+            z-index: 120;
+            text-align: center;
+            box-shadow: 0 0 20px black;
+        }
+        
+        .meter-option {
+            background: #333;
+            border: 1px solid #555;
+            padding: 10px;
+            margin: 5px 0;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: 0.2s;
+        }
+        .meter-option.active { background: #006400; border-color: #0f0; font-weight: bold; }
+        
+        #timer-display { color: #ff5555; }
+    </style>
+</head>
+<body>
+
+<div id="ui-layer">
+    <div id="score-display">Score: 0</div>
+    <div id="timer-display" style="display:none">30.0s</div>
+</div>
+<div id="settings-btn">⚙</div>
+
+<div id="home-screen" class="screen-overlay">
+    <h1>Infinity Hoops</h1>
+    <div class="subtitle">Game made by Vewerty Ploik</div>
+
+    <div class="mode-card" onclick="startGame('survival')">
+        <div class="mode-title">DON'T MISS</div>
+        <div class="mode-desc">Sudden Death. You miss, you lose.</div>
+        <div class="mode-best">High Score: <span id="hs-survival">0</span></div>
+    </div>
+
+    <div class="mode-card" onclick="startGame('timed')">
+        <div class="mode-title">TIME ZONE</div>
+        <div class="mode-desc">30 Seconds. Rack up points.</div>
+        <div class="mode-best">High Score: <span id="hs-timed">0</span></div>
+    </div>
+</div>
+
+<div id="game-over-screen" class="screen-overlay">
+    <div style="font-size: 20px; color: #aaa;">GAME OVER</div>
+    <div class="go-score" id="final-score">0</div>
+    <div id="result-msg" style="color:white; margin-bottom:20px;"></div>
+    
+    <button class="btn" onclick="retryGame()">PLAY AGAIN</button>
+    <button class="btn btn-sec" onclick="goHome()">MAIN MENU</button>
+</div>
+
+<div id="settings-modal">
+    <div style="font-size: 20px; margin-bottom: 20px; text-decoration: underline;">SETTINGS</div>
+    <div style="margin-bottom:10px; color:#aaa; font-size:14px;">SELECT METER STYLE</div>
+    <div class="meter-option active" id="opt-classic" onclick="setMeter('classic')">Classic (Bar)</div>
+    <div class="meter-option" id="opt-arrow" onclick="setMeter('arrow')">Arrow (Align)</div>
+    <div class="meter-option" id="opt-circle" onclick="setMeter('circle')">Circle (Pulse)</div>
+    <button class="btn" style="margin-top:20px; padding:10px 20px; font-size:14px;" onclick="toggleSettings()">CLOSE</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+/** * SYSTEM & CONFIG 
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// UI Refs
+const uiLayer = document.getElementById('ui-layer');
+const scoreDisplay = document.getElementById('score-display');
+const timerDisplay = document.getElementById('timer-display');
+const homeScreen = document.getElementById('home-screen');
+const gameOverScreen = document.getElementById('game-over-screen');
+const settingsModal = document.getElementById('settings-modal');
+const settingsBtn = document.getElementById('settings-btn');
+const finalScoreEl = document.getElementById('final-score');
+const resultMsgEl = document.getElementById('result-msg');
+
+// High Scores Refs
+const hsSurvivalEl = document.getElementById('hs-survival');
+const hsTimedEl = document.getElementById('hs-timed');
+
+// High Score Data
+let highScores = {
+    survival: parseInt(localStorage.getItem('vp_survival')) || 0,
+    timed: parseInt(localStorage.getItem('vp_timed')) || 0
+};
+
+// Update UI High Scores
+hsSurvivalEl.innerText = highScores.survival;
+hsTimedEl.innerText = highScores.timed;
+
+let width, height;
+let isSettingsOpen = false;
+let meterType = 'classic'; // 'classic', 'arrow', 'circle'
+const opts = {
+    classic: document.getElementById('opt-classic'),
+    arrow: document.getElementById('opt-arrow'),
+    circle: document.getElementById('opt-circle')
+};
+
+/**
+ * GAME VARIABLES
+ */
+const STATE = { IDLE: 0, CHARGING: 1, SHOOTING: 2, BOUNCING: 3, WAITING: 4, GAMEOVER: 5 };
+let currentState = STATE.IDLE;
+let gameMode = null; // 'survival', 'timed'
+let isGameActive = false;
+let sessionScore = 0;
+
+// Timer Vars
+let timeRemaining = 30;
+let timerInterval = null;
+
+// Physics
+let ball = { x: 0, y: 0, z: 0, vx: 0, vy: 0, radius: 20, rotation: 0 };
+let meter = { val: 0, dir: 1, speed: 2.5, active: false };
+let shotParams = { startX: 0, startY: 0, targetX: 0, targetY: 0, peakH: 0, progress: 0, result: 'miss' };
+let netShake = 0;
+let resetTimer = null;
+
+function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    if(!isGameActive) resetBall(); // Center ball visually on home screen
+}
+window.addEventListener('resize', resize);
+
+/**
+ * MENU LOGIC
+ */
+function startGame(mode) {
+    gameMode = mode;
+    isGameActive = true;
+    sessionScore = 0;
+    
+    // UI Setup
+    homeScreen.style.display = 'none';
+    gameOverScreen.style.display = 'none';
+    settingsBtn.style.display = 'block';
+    
+    scoreDisplay.innerText = (mode === 'survival') ? "Streak: 0" : "Score: 0";
+    
+    // Timer Setup
+    if (mode === 'timed') {
+        timeRemaining = 30;
+        timerDisplay.style.display = 'block';
+        timerDisplay.innerText = "30.0s";
+        clearInterval(timerInterval);
+        timerInterval = setInterval(updateTimer, 100);
+    } else {
+        timerDisplay.style.display = 'none';
+    }
+
+    resetBall();
+}
+
+function endGame() {
+    isGameActive = false;
+    currentState = STATE.GAMEOVER;
+    clearInterval(timerInterval);
+    
+    // Save High Scores
+    let isNewRecord = false;
+    if (gameMode === 'survival' && sessionScore > highScores.survival) {
+        highScores.survival = sessionScore;
+        localStorage.setItem('vp_survival', sessionScore);
+        isNewRecord = true;
+    }
+    if (gameMode === 'timed' && sessionScore > highScores.timed) {
+        highScores.timed = sessionScore;
+        localStorage.setItem('vp_timed', sessionScore);
+        isNewRecord = true;
+    }
+
+    // Delay showing screen slightly
+    setTimeout(() => {
+        settingsBtn.style.display = 'none';
+        gameOverScreen.style.display = 'flex';
+        finalScoreEl.innerText = sessionScore;
+        resultMsgEl.innerText = isNewRecord ? "NEW HIGH SCORE!" : "Great Effort!";
+        
+        // Update home screen visuals for next time
+        hsSurvivalEl.innerText = highScores.survival;
+        hsTimedEl.innerText = highScores.timed;
+    }, 1000);
+}
+
+function retryGame() {
+    startGame(gameMode);
+}
+
+function goHome() {
+    gameOverScreen.style.display = 'none';
+    homeScreen.style.display = 'flex';
+    settingsBtn.style.display = 'none';
+    resetBall(); // Just for visual background
+}
+
+function updateTimer() {
+    if (currentState === STATE.GAMEOVER) return;
+    
+    timeRemaining -= 0.1;
+    if (timeRemaining <= 0) {
+        timeRemaining = 0;
+        timerDisplay.innerText = "0.0s";
+        endGame();
+    } else {
+        timerDisplay.innerText = timeRemaining.toFixed(1) + "s";
+        if(timeRemaining < 5) timerDisplay.style.color = 'red';
+        else timerDisplay.style.color = '#ff5555';
+    }
+}
+
+/**
+ * GAME MECHANICS
+ */
+settingsBtn.addEventListener('click', toggleSettings);
+function toggleSettings() {
+    isSettingsOpen = !isSettingsOpen;
+    settingsModal.style.display = isSettingsOpen ? 'block' : 'none';
+}
+function setMeter(type) {
+    meterType = type;
+    Object.values(opts).forEach(el => el.classList.remove('active'));
+    opts[type].classList.add('active');
+}
+
+function resetBall() {
+    clearTimeout(resetTimer);
+    if (!isGameActive) {
+        // Background mode
+        ball.x = width / 2;
+        ball.y = height * 0.85;
+        return;
+    }
+    
+    currentState = STATE.IDLE;
+    ball.x = width / 2;
+    ball.y = height * 0.85;
+    ball.z = 1.0; 
+    ball.rotation = 0;
+    ball.vx = 0; ball.vy = 0;
+}
+
+function startShot() {
+    if (!isGameActive || isSettingsOpen || currentState === STATE.GAMEOVER) return;
+    if (currentState !== STATE.IDLE && currentState !== STATE.WAITING) return;
+    if (currentState === STATE.WAITING) return; // Prevent spamming
+
+    currentState = STATE.CHARGING;
+    meter.val = 0;
+    meter.dir = 1;
+    meter.active = true;
+}
+
+function releaseShot() {
+    if (currentState !== STATE.CHARGING) return;
+    
+    meter.active = false;
+    currentState = STATE.SHOOTING;
+    
+    let diff = 0;
+    let isGreen = false;
+    let isMake = false;
+
+    if (meterType === 'classic' || meterType === 'arrow') {
+        diff = Math.abs(meter.val - 50);
+        isGreen = diff < 5;
+        isMake = diff < 15;
+    } else if (meterType === 'circle') {
+        diff = Math.abs(meter.val - 100); 
+        isGreen = diff < 8;
+        isMake = diff < 20;
+    }
+    
+    if (!isGreen && isMake && Math.random() > 0.55) isMake = false;
+
+    shotParams.result = isGreen ? 'green' : (isMake ? 'make' : 'miss');
+    
+    if (isGreen) showFeedback("PERFECT", "#0f0");
+    else if (isMake) showFeedback("Nice", "#fff");
+    else showFeedback("Brick", "#d44");
+
+    shotParams.startX = ball.x;
+    shotParams.startY = ball.y;
+    shotParams.progress = 0;
+    
+    const hoopX = width / 2;
+    const hoopY = height * 0.22; 
+
+    if (shotParams.result === 'miss') {
+        let missDir = 1;
+        if (meterType === 'circle') missDir = Math.random() > 0.5 ? 1 : -1;
+        else missDir = (meter.val < 50) ? -1 : 1;
+        
+        const missSeverity = (diff / 50) * (width * 0.15); 
+        shotParams.targetX = hoopX + (missDir * (15 + missSeverity)); 
+        shotParams.targetY = hoopY + 5; 
+    } else {
+        shotParams.targetX = hoopX;
+        shotParams.targetY = hoopY;
+    }
+    shotParams.peakH = height * 0.6; 
+}
+
+function update() {
+    if (currentState === STATE.CHARGING) {
+        meter.val += meter.speed * meter.dir;
+        if (meter.val >= 100 || meter.val <= 0) meter.dir *= -1;
+    }
+
+    if (currentState === STATE.SHOOTING) {
+        shotParams.progress += 0.018; 
+        let t = shotParams.progress;
+        
+        if (t >= 1) {
+            handleRimContact();
+        } else {
+            ball.x = shotParams.startX + (shotParams.targetX - shotParams.startX) * t;
+            let currentBaseY = shotParams.startY + (shotParams.targetY - shotParams.startY) * t;
+            let arc = Math.sin(t * Math.PI) * shotParams.peakH;
+            ball.y = currentBaseY - arc;
+            ball.rotation -= 0.25;
+        }
+    }
+
+    if (currentState === STATE.BOUNCING || currentState === STATE.WAITING) {
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+        ball.vy += 0.9; 
+        ball.vx *= 0.99;
+
+        let groundLevel = height - 40;
+        if (ball.y > groundLevel) {
+            ball.y = groundLevel;
+            ball.vy *= -0.65; 
+            ball.vx *= 0.8;   
+            if (Math.abs(ball.vy) < 1.0) ball.vy = 0;
+        }
+        ball.rotation += (ball.vx * 0.05);
+    }
+    if (netShake > 0) netShake -= 0.5;
+}
+
+function handleRimContact() {
+    currentState = STATE.BOUNCING; 
+    const result = shotParams.result;
+    
+    if (result === 'green' || result === 'make') {
+        // SCORE
+        sessionScore++;
+        scoreDisplay.innerText = (gameMode === 'survival') ? "Streak: " + sessionScore : "Score: " + sessionScore;
+        
+        netShake = 15;
+        ball.vx = 0;
+        ball.vy = 3; 
+        
+        // Next shot
+        currentState = STATE.WAITING;
+        if(isGameActive) resetTimer = setTimeout(resetBall, 1500); // Faster reset
+        
+    } else {
+        // MISS
+        let missDir = (ball.x < width/2) ? 1 : -1;
+        ball.vx = missDir * (Math.random() * 5 + 2); 
+        ball.vy = -8 - (Math.random() * 5); 
+        
+        if (gameMode === 'survival') {
+            // GAME OVER ON MISS
+            currentState = STATE.WAITING;
+            setTimeout(endGame, 1500);
+        } else {
+            // TIMED MODE - CONTINUE
+            currentState = STATE.WAITING;
+            if(isGameActive) resetTimer = setTimeout(resetBall, 1500);
+        }
+    }
+}
+
+function showFeedback(text, color) {
+    const feedback = document.createElement('div');
+    feedback.innerText = text;
+    feedback.style.position = 'absolute';
+    feedback.style.left = '50%';
+    feedback.style.top = '30%';
+    feedback.style.transform = 'translate(-50%, -50%)';
+    feedback.style.color = color;
+    feedback.style.fontSize = '40px';
+    feedback.style.fontWeight = '900';
+    feedback.style.textShadow = '0 0 10px black';
+    feedback.style.zIndex = '20';
+    feedback.style.transition = 'all 0.5s ease-out';
+    feedback.style.pointerEvents = 'none';
+    document.body.appendChild(feedback);
+
+    setTimeout(() => {
+        feedback.style.top = '25%';
+        feedback.style.opacity = '0';
+    }, 50);
+    setTimeout(() => feedback.remove(), 1000);
+}
+
+/**
+ * RENDER
+ */
+function draw() {
+    ctx.fillStyle = '#1a1a1a';
+    ctx.fillRect(0, 0, width, height);
+
+    // Court
+    let gradient = ctx.createLinearGradient(0, height, 0, height * 0.2);
+    gradient.addColorStop(0, "#c68c53");
+    gradient.addColorStop(1, "#8b5a2b");
+    
+    ctx.beginPath();
+    ctx.moveTo(0, height); 
+    ctx.lineTo(width, height); 
+    ctx.lineTo(width * 0.75, height * 0.22); 
+    ctx.lineTo(width * 0.25, height * 0.22); 
+    ctx.fillStyle = gradient;
+    ctx.fill();
+
+    // Paint Area
+    ctx.fillStyle = "rgba(0,0,0,0.15)";
+    ctx.beginPath();
+    ctx.moveTo(width*0.35, height*0.22);
+    ctx.lineTo(width*0.65, height*0.22);
+    ctx.lineTo(width*0.7, height*0.5); 
+    ctx.lineTo(width*0.3, height*0.5);
+    ctx.fill();
+
+    // Hoop
+    const hoopX = width / 2;
+    const hoopY = height * 0.22;
+    const boardW = width * 0.2; 
+    const boardH = boardW * 0.65;
+
+    ctx.fillStyle = "#444";
+    ctx.fillRect(hoopX - 8, hoopY - 50, 16, height*0.5);
+
+    ctx.fillStyle = "rgba(230,230,230,0.8)";
+    ctx.fillRect(hoopX - boardW/2, hoopY - boardH, boardW, boardH);
+    ctx.strokeStyle = "#333"; ctx.lineWidth = 3;
+    ctx.strokeRect(hoopX - boardW/2, hoopY - boardH, boardW, boardH);
+    ctx.strokeStyle = "#d00"; ctx.lineWidth = 2;
+    ctx.strokeRect(hoopX - boardW*0.15, hoopY - boardH*0.3, boardW*0.3, boardH*0.25);
+
+    // Net & Rim
+    const rimW = boardW * 0.18;
+    const rimH = rimW * 0.3;
+    let shake = Math.sin(Date.now() / 40) * netShake;
+    
+    ctx.beginPath();
+    ctx.moveTo(hoopX - rimW, hoopY);
+    ctx.lineTo(hoopX + rimW, hoopY);
+    ctx.lineTo(hoopX + rimW*0.6 + shake, hoopY + rimW*1.5);
+    ctx.lineTo(hoopX - rimW*0.6 + shake, hoopY + rimW*1.5);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(240,240,240,0.6)";
+    ctx.fill();
+    
+    ctx.strokeStyle = "#ccc"; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(hoopX - rimW + 5, hoopY); ctx.lineTo(hoopX, hoopY + rimW*1.5);
+    ctx.moveTo(hoopX + rimW - 5, hoopY); ctx.lineTo(hoopX, hoopY + rimW*1.5);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(hoopX, hoopY, rimW, rimH, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 4; ctx.strokeStyle = "#b00"; ctx.stroke();
+
+    // Ball
+    ctx.beginPath();
+    let shadowY = ball.y;
+    if (currentState === STATE.SHOOTING) shadowY = height * 0.9; 
+    else if (currentState === STATE.BOUNCING || currentState === STATE.WAITING) shadowY = ball.y + 20; 
+    if (shadowY > height - 35) shadowY = height - 35;
+
+    ctx.ellipse(ball.x, shadowY, ball.radius, ball.radius * 0.3, 0, 0, Math.PI*2);
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(ball.x, ball.y);
+    ctx.rotate(ball.rotation);
+    ctx.beginPath();
+    ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+    let ballGrad = ctx.createRadialGradient(-8, -8, 2, 0, 0, 20);
+    ballGrad.addColorStop(0, "#ff9e22");
+    ballGrad.addColorStop(1, "#cd5c00");
+    ctx.fillStyle = ballGrad;
+    ctx.fill();
+    ctx.strokeStyle = "#1a1a1a"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -ball.radius); ctx.lineTo(0, ball.radius);
+    ctx.moveTo(-ball.radius, 0); ctx.bezierCurveTo(-10, 10, 10, 10, ball.radius, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // Meter
+    if (currentState === STATE.CHARGING || currentState === STATE.SHOOTING) {
+        drawMeter();
+    }
+
+    requestAnimationFrame(function() {
+        update();
+        draw();
+    });
+}
+
+function drawMeter() {
+    const mx = width / 2;
+    const my = height * 0.7;
+    let resultColor = 'cyan';
+    if (currentState === STATE.SHOOTING) {
+        if(shotParams.result === 'green') resultColor = '#0f0';
+        else if(shotParams.result === 'miss') resultColor = 'red';
+    }
+
+    ctx.save();
+    ctx.translate(mx, my);
+
+    if (meterType === 'classic') {
+        const mw = 140; const mh = 25;
+        ctx.translate(-mw/2, 0);
+        ctx.fillStyle = "rgba(0,0,0,0.8)";
+        ctx.beginPath(); ctx.roundRect(0, 0, mw, mh, 10); ctx.fill();
+        ctx.strokeStyle = "#555"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = "#00aa00"; ctx.fillRect(mw/2 - 12, 2, 24, mh - 4);
+        let tickX = (meter.val / 100) * mw;
+        ctx.fillStyle = resultColor; ctx.fillRect(tickX - 4, -4, 8, mh + 8);
+    }
+    else if (meterType === 'arrow') {
+        const span = 160;
+        ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(-span/2, 0); ctx.lineTo(span/2, 0); ctx.stroke();
+        ctx.fillStyle = "#00ff00";
+        ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(10, -25); ctx.lineTo(-10, -25); ctx.fill();
+        let moveX = (meter.val / 100) * span - (span/2);
+        ctx.fillStyle = resultColor;
+        ctx.beginPath(); ctx.moveTo(moveX, 10); ctx.lineTo(moveX + 10, 25); ctx.lineTo(moveX - 10, 25); ctx.fill();
+    }
+    else if (meterType === 'circle') {
+        const maxR = 40;
+        ctx.strokeStyle = "rgba(255, 0, 0, 0.6)"; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(0, 0, maxR, 0, Math.PI*2); ctx.stroke();
+        let curR = (meter.val / 100) * maxR; if (curR < 0) curR = 0;
+        ctx.fillStyle = (currentState !== STATE.SHOOTING) ? "rgba(255, 255, 255, 0.8)" : resultColor;
+        ctx.beginPath(); ctx.arc(0, 0, curR, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+}
+
+// Input Handlers
+function handleStart(e) { 
+    if (e.target.closest('.mode-card') || e.target.closest('.btn') || e.target.id === 'settings-btn' || e.target.closest('#settings-modal')) return;
+    e.preventDefault(); 
+    startShot(); 
+}
+function handleEnd(e) { 
+    if (e.target.closest('.mode-card') || e.target.closest('.btn') || e.target.id === 'settings-btn' || e.target.closest('#settings-modal')) return;
+    e.preventDefault(); 
+    releaseShot(); 
+}
+
+window.addEventListener('mousedown', handleStart);
+window.addEventListener('mouseup', handleEnd);
+window.addEventListener('touchstart', handleStart, {passive: false});
+window.addEventListener('touchend', handleEnd, {passive: false});
+
+// Init
+resize();
+draw();
+</script>
+</body>
+</html>
